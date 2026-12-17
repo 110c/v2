@@ -1,0 +1,1073 @@
+if _G.ESPscript then return end
+_G.ESPscript = true
+
+local Players          = game:GetService("Players")
+local RunService       = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local TextService      = game:GetService("TextService")
+local CoreGui          = game:GetService("CoreGui")
+
+local player    = Players.LocalPlayer
+local playerGui = player:WaitForChild("PlayerGui")
+
+local espFolder = Instance.new("Folder")
+espFolder.Name = "GITHUB110C_VOID_ESP"
+local ok = pcall(function() espFolder.Parent = CoreGui end)
+if not ok then espFolder.Parent = playerGui end
+
+local THEMES = {
+    Red    = { accent = Color3.fromRGB(230, 70, 70),   accentLt = Color3.fromRGB(255, 140, 140), accentDk = Color3.fromRGB(120, 30, 30),  bgDark = Color3.fromRGB(16, 8, 8),    bgMid = Color3.fromRGB(26, 14, 14) },
+    Orange = { accent = Color3.fromRGB(255, 150, 50),  accentLt = Color3.fromRGB(255, 200, 140), accentDk = Color3.fromRGB(140, 75, 20),  bgDark = Color3.fromRGB(16, 11, 6),   bgMid = Color3.fromRGB(28, 18, 10) },
+    Yellow = { accent = Color3.fromRGB(240, 220, 70),  accentLt = Color3.fromRGB(255, 245, 160), accentDk = Color3.fromRGB(140, 120, 30), bgDark = Color3.fromRGB(16, 15, 8),   bgMid = Color3.fromRGB(28, 26, 12) },
+    Green  = { accent = Color3.fromRGB(70, 220, 120),  accentLt = Color3.fromRGB(150, 255, 185), accentDk = Color3.fromRGB(30, 120, 60),  bgDark = Color3.fromRGB(8, 16, 10),   bgMid = Color3.fromRGB(14, 28, 18) },
+    Blue   = { accent = Color3.fromRGB(70, 150, 255),  accentLt = Color3.fromRGB(150, 205, 255), accentDk = Color3.fromRGB(30, 75, 140),  bgDark = Color3.fromRGB(8, 10, 16),   bgMid = Color3.fromRGB(14, 18, 28) },
+    Violet = { accent = Color3.fromRGB(150, 80, 255),  accentLt = Color3.fromRGB(190, 140, 255), accentDk = Color3.fromRGB(80, 40, 140),  bgDark = Color3.fromRGB(10, 8, 14),   bgMid = Color3.fromRGB(18, 14, 24) },
+    BW     = { accent = Color3.fromRGB(255, 255, 255), accentLt = Color3.fromRGB(210, 210, 210), accentDk = Color3.fromRGB(150, 150, 150), bgDark = Color3.fromRGB(6, 6, 6),    bgMid = Color3.fromRGB(34, 34, 34) },
+    RGB    = { accent = Color3.fromRGB(150, 80, 255),  accentLt = Color3.fromRGB(190, 140, 255), accentDk = Color3.fromRGB(80, 40, 140),  bgDark = Color3.fromRGB(10, 8, 14),   bgMid = Color3.fromRGB(18, 14, 24) },
+}
+
+local PALETTE_NAMES = { "Red", "Orange", "Yellow", "Green", "Blue", "Violet" }
+
+local currentThemeName = "Red"
+local baseTheme = THEMES[currentThemeName]
+local theme = {
+    accent = baseTheme.accent,
+    accentLt = baseTheme.accentLt,
+    accentDk = baseTheme.accentDk,
+    bgDark = baseTheme.bgDark,
+    bgMid = baseTheme.bgMid,
+}
+
+local FILL_WHITE = Color3.fromRGB(235, 230, 245)
+
+local masterOn = false
+local state = { dot = false, name = false, distance = false, highlight = false, size = 1 }
+
+local trackedDots, trackedLabels, trackedHL = {}, {}, {}
+local loopConn = nil
+
+
+local randomColorMode = false
+local playerColors = {}
+
+local function pickRandomPaletteColor()
+    local pick = PALETTE_NAMES[math.random(1, #PALETTE_NAMES)]
+    return THEMES[pick].accent
+end
+
+local function ensurePlayerColor(plr)
+    if not playerColors[plr] then
+        playerColors[plr] = pickRandomPaletteColor()
+    end
+    return playerColors[plr]
+end
+
+local function getPlayerDisplayColor(plr)
+    if currentThemeName == "BW" then
+        return Color3.fromRGB(255, 255, 255)
+    end
+    if randomColorMode then
+        return ensurePlayerColor(plr)
+    end
+    return theme.accent
+end
+
+local function anyEnabled()
+    return masterOn and (state.dot or state.name or state.distance or state.highlight)
+end
+
+local function getTorso(plr)
+    local c = plr.Character; if not c then return nil end
+    return c:FindFirstChild("Torso") or c:FindFirstChild("UpperTorso") or c:FindFirstChild("HumanoidRootPart")
+end
+local function getHead(plr)
+    local c = plr.Character; if not c then return nil end
+    return c:FindFirstChild("Head") or c:FindFirstChild("HumanoidRootPart")
+end
+local function getRoot(plr)
+    local c = plr.Character; if not c then return nil end
+    return c:FindFirstChild("HumanoidRootPart")
+end
+local function getDotPx() return 4 + state.size * 2 end
+
+local function createDot(plr, torso)
+    local b = trackedDots[plr]
+    if not b or not b.Parent then
+        b = Instance.new("BillboardGui")
+        b.Name = "Dot_" .. plr.Name
+        b.Size = UDim2.fromOffset(getDotPx(), getDotPx())
+        b.AlwaysOnTop = true; b.LightInfluence = 0; b.ResetOnSpawn = false
+        b.Parent = espFolder
+
+        local dot = Instance.new("Frame")
+        dot.Name = "Fill"; dot.Size = UDim2.fromScale(1, 1)
+        dot.BackgroundColor3 = getPlayerDisplayColor(plr); dot.BorderSizePixel = 0; dot.Parent = b
+        local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(1, 0); c.Parent = dot
+        local s = Instance.new("UIStroke"); s.Name = "Ring"
+        s.Color = (currentThemeName == "BW") and Color3.fromRGB(0, 0, 0) or Color3.new(1, 1, 1)
+        s.Thickness = 1.5; s.Transparency = 0.05; s.Parent = dot
+
+        trackedDots[plr] = b
+    else
+        local fill = b:FindFirstChild("Fill")
+        if fill then
+            fill.BackgroundColor3 = getPlayerDisplayColor(plr)
+            local ring = fill:FindFirstChild("Ring")
+            if ring then
+                ring.Color = (currentThemeName == "BW") and Color3.fromRGB(0, 0, 0) or Color3.new(1, 1, 1)
+            end
+        end
+    end
+    b.Adornee = torso
+    return b
+end
+
+local function updateDotSize()
+    local px = getDotPx()
+    for _, b in pairs(trackedDots) do
+        if b.Parent then b.Size = UDim2.fromOffset(px, px) end
+    end
+end
+
+local function createLabel(plr, head)
+    local b = trackedLabels[plr]
+    if not b or not b.Parent then
+        b = Instance.new("BillboardGui")
+        b.Name = "Label_" .. plr.Name
+        b.Size = UDim2.fromOffset(220, 22)
+        b.StudsOffset = Vector3.new(0, 2.4, 0)
+        b.AlwaysOnTop = true; b.LightInfluence = 0; b.ResetOnSpawn = false
+        b.Parent = espFolder
+
+        local lbl = Instance.new("TextLabel")
+        lbl.Name = "Text"; lbl.Size = UDim2.fromScale(1, 1)
+        lbl.BackgroundTransparency = 1; lbl.Text = ""
+        lbl.TextColor3 = Color3.new(1, 1, 1)
+        lbl.TextStrokeTransparency = 1
+        lbl.Font = Enum.Font.GothamBold; lbl.TextSize = 13
+        lbl.TextXAlignment = Enum.TextXAlignment.Center; lbl.Parent = b
+
+        trackedLabels[plr] = b
+    end
+    b.Adornee = head
+    return b
+end
+
+local function updateLabelText(plr, label, distance)
+    local lbl = label:FindFirstChild("Text")
+    if not lbl then return end
+    local distStr = string.format("%d studs", math.floor(distance + 0.5))
+    if state.name and state.distance then
+        lbl.Text = string.format("%s [%s]", plr.Name, distStr)
+    elseif state.name then
+        lbl.Text = plr.Name
+    elseif state.distance then
+        lbl.Text = distStr
+    else
+        lbl.Text = ""
+    end
+end
+
+local function createHighlight(plr)
+    local char = plr.Character; if not char then return nil end
+    local hl = trackedHL[plr]
+    local col = getPlayerDisplayColor(plr)
+    if not hl or not hl.Parent then
+        hl = Instance.new("Highlight")
+        hl.Name = "HL_" .. plr.Name
+        hl.FillColor = (currentThemeName == "BW") and Color3.fromRGB(120, 120, 120) or FILL_WHITE
+        hl.FillTransparency = 0.55
+        hl.OutlineColor = col
+        hl.OutlineTransparency = 0
+        hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+        hl.Parent = espFolder
+        trackedHL[plr] = hl
+    end
+    hl.Adornee = char
+    hl.OutlineColor = col
+    hl.FillColor = (currentThemeName == "BW") and Color3.fromRGB(120, 120, 120) or FILL_WHITE
+    return hl
+end
+
+local function removeDot(p)   if trackedDots[p]   then trackedDots[p]:Destroy();   trackedDots[p]   = nil end end
+local function removeLabel(p) if trackedLabels[p] then trackedLabels[p]:Destroy(); trackedLabels[p] = nil end end
+local function removeHL(p)    if trackedHL[p]     then trackedHL[p]:Destroy();     trackedHL[p]     = nil end end
+local function removeAllFor(p) removeDot(p); removeLabel(p); removeHL(p) end
+local function clearAll()
+    for _, v in pairs(trackedDots)   do v:Destroy() end
+    for _, v in pairs(trackedLabels) do v:Destroy() end
+    for _, v in pairs(trackedHL)     do v:Destroy() end
+    trackedDots, trackedLabels, trackedHL = {}, {}, {}
+end
+
+local function refreshTrackedColors()
+    for plr, b in pairs(trackedDots) do
+        local fill = b:FindFirstChild("Fill")
+        if fill then
+            fill.BackgroundColor3 = getPlayerDisplayColor(plr)
+            local ring = fill:FindFirstChild("Ring")
+            if ring then
+                ring.Color = (currentThemeName == "BW") and Color3.fromRGB(0, 0, 0) or Color3.new(1, 1, 1)
+            end
+        end
+    end
+    for plr, hl in pairs(trackedHL) do
+        if hl.Parent then
+            hl.OutlineColor = getPlayerDisplayColor(plr)
+            hl.FillColor = (currentThemeName == "BW") and Color3.fromRGB(120, 120, 120) or FILL_WHITE
+        end
+    end
+end
+
+local function espLoop()
+    local localRoot = getRoot(player)
+    for _, plr in ipairs(Players:GetPlayers()) do
+        if plr ~= player then
+            if randomColorMode then ensurePlayerColor(plr) end
+            local char = plr.Character
+            local hasChar = char and char.Parent
+
+            if hasChar then
+                if state.dot then
+                    local torso = getTorso(plr)
+                    if torso then createDot(plr, torso) end
+                else removeDot(plr) end
+
+                if state.name or state.distance then
+                    local head = getHead(plr); local root = getRoot(plr)
+                    if head then
+                        local label = createLabel(plr, head)
+                        local dist = 0
+                        if localRoot and root then
+                            dist = (root.Position - localRoot.Position).Magnitude
+                        end
+                        updateLabelText(plr, label, dist)
+                    end
+                else removeLabel(plr) end
+
+                if state.highlight then createHighlight(plr) else removeHL(plr) end
+            else
+                removeAllFor(plr)
+            end
+        end
+    end
+    for plr in pairs(trackedDots) do
+        if not Players:FindFirstChild(plr.Name) then removeAllFor(plr) end
+    end
+    for plr in pairs(trackedLabels) do
+        if not Players:FindFirstChild(plr.Name) then removeAllFor(plr) end
+    end
+    for plr in pairs(trackedHL) do
+        if not Players:FindFirstChild(plr.Name) then removeAllFor(plr) end
+    end
+end
+
+local function startLoop() if not loopConn then loopConn = RunService.RenderStepped:Connect(espLoop) end end
+local function stopLoop()  if loopConn then loopConn:Disconnect(); loopConn = nil end clearAll() end
+local function refreshLoopState() if anyEnabled() then startLoop() else stopLoop() end end
+
+local function hookPlayer(plr)
+    if plr == player then return end
+    if randomColorMode then ensurePlayerColor(plr) end
+    plr.CharacterAdded:Connect(function()
+        removeAllFor(plr)
+        if anyEnabled() then
+            task.wait(0.15)
+            pcall(espLoop)
+        end
+    end)
+end
+
+for _, plr in ipairs(Players:GetPlayers()) do hookPlayer(plr) end
+Players.PlayerAdded:Connect(hookPlayer)
+Players.PlayerRemoving:Connect(function(plr)
+    playerColors[plr] = nil
+    removeAllFor(plr)
+end)
+
+task.spawn(function()
+    while true do
+        task.wait(0.9)
+        if anyEnabled() then
+            if not loopConn or not loopConn.Connected then
+                loopConn = nil
+                startLoop()
+            else
+                pcall(espLoop)
+            end
+        end
+    end
+end)
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "github110c_UI"; gui.ResetOnSpawn = false; gui.IgnoreGuiInset = true
+gui.Parent = espFolder
+
+local MAIN_W, MAIN_H = 460, 178
+
+local main = Instance.new("Frame")
+main.Size = UDim2.fromOffset(MAIN_W, MAIN_H)
+main.Position = UDim2.new(0.5, -MAIN_W/2, 0.5, -MAIN_H/2)
+main.BackgroundColor3 = theme.bgDark
+main.BorderSizePixel = 0; main.Active = true; main.Parent = gui
+
+local mc = Instance.new("UICorner"); mc.CornerRadius = UDim.new(0, 10); mc.Parent = main
+local ms = Instance.new("UIStroke"); ms.Color = theme.accent; ms.Thickness = 1; ms.Transparency = 0.35; ms.Parent = main
+
+local glow = Instance.new("Frame")
+glow.Size = UDim2.new(1, 8, 1, 8); glow.Position = UDim2.new(0, -4, 0, -4)
+glow.BackgroundColor3 = theme.accent; glow.BackgroundTransparency = 0.9
+glow.BorderSizePixel = 0; glow.ZIndex = 0; glow.Parent = main
+local gc = Instance.new("UICorner"); gc.CornerRadius = UDim.new(0, 12); gc.Parent = glow
+
+local mg = Instance.new("UIGradient"); mg.Rotation = 90; mg.Parent = main
+
+local titleBar = Instance.new("Frame")
+titleBar.Size = UDim2.new(1, 0, 0, 26)
+titleBar.BackgroundTransparency = 1
+titleBar.Active = true; titleBar.ZIndex = 2; titleBar.Parent = main
+
+local titleClip = Instance.new("Frame")
+titleClip.Size = UDim2.new(1, -16, 1, 0)
+titleClip.Position = UDim2.new(0, 8, 0, 0)
+titleClip.BackgroundTransparency = 1
+titleClip.ClipsDescendants = true
+titleClip.Active = false
+titleClip.ZIndex = 3
+titleClip.Parent = titleBar
+
+local TITLE_TEXT = "github.com/110c"
+local TITLE_SIZE = 12
+local titleTextWidth = TextService:GetTextSize(TITLE_TEXT, TITLE_SIZE, Enum.Font.GothamBold, Vector2.new(10000, 100)).X + 4
+
+local titleLabel = Instance.new("TextLabel")
+titleLabel.Size = UDim2.fromOffset(titleTextWidth, 26)
+titleLabel.Position = UDim2.fromOffset(0, 0)
+titleLabel.BackgroundTransparency = 1
+titleLabel.Text = TITLE_TEXT
+titleLabel.TextColor3 = Color3.new(1, 1, 1)
+titleLabel.TextStrokeTransparency = 1
+titleLabel.Font = Enum.Font.GothamBold
+titleLabel.TextSize = TITLE_SIZE
+titleLabel.TextXAlignment = Enum.TextXAlignment.Left
+titleLabel.Active = false
+titleLabel.ZIndex = 4
+titleLabel.Parent = titleClip
+
+local masterBtn = Instance.new("TextButton")
+masterBtn.Size = UDim2.new(1, -28, 0, 26)
+masterBtn.Position = UDim2.fromOffset(14, 32)
+masterBtn.BackgroundColor3 = theme.bgMid
+masterBtn.Text = "DISABLED"
+masterBtn.TextColor3 = Color3.new(1, 1, 1)
+masterBtn.TextStrokeTransparency = 1
+masterBtn.Font = Enum.Font.GothamBold
+masterBtn.TextSize = 14
+masterBtn.BorderSizePixel = 0; masterBtn.AutoButtonColor = false
+masterBtn.ZIndex = 4; masterBtn.Parent = main
+
+local mbc = Instance.new("UICorner"); mbc.CornerRadius = UDim.new(0, 6); mbc.Parent = masterBtn
+local mbs = Instance.new("UIStroke"); mbs.Color = theme.accentDk; mbs.Thickness = 1; mbs.Transparency = 0.2; mbs.Parent = masterBtn
+
+local cardRowY = 66
+local cardW, cardH, cardGap = 66, 76, 4
+local cardStartX = 14
+
+local function makeFeatureCard(labelText, xPos, isSize)
+    local card = Instance.new("TextButton")
+    card.Size = UDim2.fromOffset(cardW, cardH)
+    card.Position = UDim2.fromOffset(xPos, cardRowY)
+    card.BackgroundColor3 = theme.bgMid
+    card.Text = ""; card.BorderSizePixel = 0
+    card.AutoButtonColor = false; card.ZIndex = 2
+    card.Parent = main
+
+    local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0, 8); c.Parent = card
+    local s = Instance.new("UIStroke"); s.Color = theme.accentDk; s.Thickness = 1; s.Transparency = 0.2; s.Parent = card
+
+    local lbl = Instance.new("TextLabel")
+    lbl.Size = UDim2.new(1, -4, 0, 16)
+    lbl.Position = UDim2.new(0, 2, 0, 5)
+    lbl.BackgroundTransparency = 1
+    lbl.Text = labelText
+    lbl.TextColor3 = Color3.new(1, 1, 1)
+    lbl.TextStrokeTransparency = 1
+    lbl.Font = Enum.Font.GothamBold
+    lbl.TextSize = 9
+    lbl.TextXAlignment = Enum.TextXAlignment.Center
+    lbl.ZIndex = 4; lbl.Parent = card
+
+    local indicator = Instance.new("Frame")
+    indicator.Size = UDim2.fromOffset(10, 10)
+    indicator.Position = UDim2.new(0.5, -5, 1, -20)
+    indicator.BackgroundColor3 = Color3.fromRGB(70, 70, 80)
+    indicator.BorderSizePixel = 0; indicator.ZIndex = 3; indicator.Parent = card
+    local ic = Instance.new("UICorner"); ic.CornerRadius = UDim.new(1, 0); ic.Parent = indicator
+
+    local sizeBox
+    if isSize then
+        indicator.Visible = false
+        sizeBox = Instance.new("TextBox")
+        sizeBox.Size = UDim2.fromOffset(38, 25)
+        sizeBox.Position = UDim2.new(0.5, -19, 1, -32)
+        sizeBox.BackgroundColor3 = theme.bgDark
+        sizeBox.Text = tostring(state.size)
+        sizeBox.TextColor3 = Color3.new(1, 1, 1)
+        sizeBox.TextStrokeTransparency = 1
+        sizeBox.Font = Enum.Font.GothamBold
+        sizeBox.TextSize = 14
+        sizeBox.TextXAlignment = Enum.TextXAlignment.Center
+        sizeBox.ClearTextOnFocus = false
+        sizeBox.ZIndex = 4; sizeBox.Parent = card
+        local sbc = Instance.new("UICorner"); sbc.CornerRadius = UDim.new(0, 5); sbc.Parent = sizeBox
+        local sbs = Instance.new("UIStroke"); sbs.Color = theme.accentDk; sbs.Thickness = 1; sbs.Transparency = 0.2; sbs.Parent = sizeBox
+    end
+
+    return card, s, lbl, indicator, sizeBox
+end
+
+local dotCard,  dotS,  dotL,  dotI,  dotSizeBox = makeFeatureCard("DOT SIZE",   cardStartX,                     true)
+local nameCard, nameS, nameL, nameI             = makeFeatureCard("USERNAME",   cardStartX + (cardW+cardGap),   false)
+local distCard, distS, distL, distI             = makeFeatureCard("DISTANCE",   cardStartX + (cardW+cardGap)*2, false)
+local hlCard,   hlS,   hlL,   hlI               = makeFeatureCard("HIGHLIGHTS", cardStartX + (cardW+cardGap)*3, false)
+
+
+local gridStartX = 298
+local gridStartY = 69
+local btnSize    = 31
+local gapX       = 6
+local gapY       = 8
+local swatchRefs = {}
+
+local function makeSwatch(themeName, col, row)
+    local key = THEMES[themeName]
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.fromOffset(btnSize, btnSize)
+    btn.Position = UDim2.fromOffset(
+        gridStartX + col * (btnSize + gapX),
+        gridStartY + row * (btnSize + gapY)
+    )
+    btn.BackgroundColor3 = key.accent
+    btn.Text = ""; btn.BorderSizePixel = 0
+    btn.AutoButtonColor = false; btn.ZIndex = 2
+    btn.Parent = main
+    local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0, 6); c.Parent = btn
+    local s = Instance.new("UIStroke")
+    s.Color = Color3.new(1, 1, 1); s.Thickness = 2; s.Transparency = 1; s.Parent = btn
+    swatchRefs[themeName] = { btn = btn, stroke = s }
+    return btn
+end
+
+makeSwatch("Red",    0, 0)
+makeSwatch("Orange", 1, 0)
+makeSwatch("Yellow", 2, 0)
+makeSwatch("Green",  0, 1)
+makeSwatch("Blue",   1, 1)
+makeSwatch("Violet", 2, 1)
+
+
+local rgbBtn = Instance.new("TextButton")
+rgbBtn.Size = UDim2.fromOffset(btnSize, btnSize)
+rgbBtn.Position = UDim2.fromOffset(gridStartX + 3 * (btnSize + gapX), gridStartY)
+rgbBtn.BackgroundColor3 = Color3.new(1, 1, 1)
+rgbBtn.Text = ""; rgbBtn.BorderSizePixel = 0
+rgbBtn.AutoButtonColor = false; rgbBtn.ZIndex = 3
+rgbBtn.Parent = main
+
+local rgbCorner = Instance.new("UICorner"); rgbCorner.CornerRadius = UDim.new(0, 6); rgbCorner.Parent = rgbBtn
+local rgbGrad = Instance.new("UIGradient")
+rgbGrad.Color = ColorSequence.new({
+    ColorSequenceKeypoint.new(0.00, Color3.fromRGB(255, 95, 80)),
+    ColorSequenceKeypoint.new(0.25, Color3.fromRGB(255, 220, 70)),
+    ColorSequenceKeypoint.new(0.50, Color3.fromRGB(85, 240, 120)),
+    ColorSequenceKeypoint.new(0.75, Color3.fromRGB(80, 170, 255)),
+    ColorSequenceKeypoint.new(1.00, Color3.fromRGB(190, 110, 255)),
+})
+rgbGrad.Parent = rgbBtn
+local rgbStroke = Instance.new("UIStroke")
+rgbStroke.Color = Color3.new(1, 1, 1); rgbStroke.Thickness = 1.5; rgbStroke.Transparency = 0.4
+rgbStroke.Parent = rgbBtn
+
+
+local bwBtn = Instance.new("TextButton")
+bwBtn.Size = UDim2.fromOffset(btnSize, btnSize)
+bwBtn.Position = UDim2.fromOffset(gridStartX + 3 * (btnSize + gapX), gridStartY + (btnSize + gapY))
+bwBtn.BackgroundColor3 = Color3.new(1, 1, 1)
+bwBtn.Text = ""; bwBtn.BorderSizePixel = 0
+bwBtn.AutoButtonColor = false; bwBtn.ZIndex = 3
+bwBtn.Parent = main
+
+local bwCorner = Instance.new("UICorner"); bwCorner.CornerRadius = UDim.new(0, 6); bwCorner.Parent = bwBtn
+local bwGrad = Instance.new("UIGradient")
+bwGrad.Color = ColorSequence.new({
+    ColorSequenceKeypoint.new(0.0, Color3.fromRGB(255, 255, 255)),
+    ColorSequenceKeypoint.new(0.5, Color3.fromRGB(135, 135, 135)),
+    ColorSequenceKeypoint.new(1.0, Color3.fromRGB(15, 15, 15)),
+})
+bwGrad.Rotation = 45
+bwGrad.Parent = bwBtn
+local bwStroke = Instance.new("UIStroke")
+bwStroke.Color = Color3.new(1, 1, 1); bwStroke.Thickness = 1.5; bwStroke.Transparency = 0.4
+bwStroke.Parent = bwBtn
+
+local statusDot = Instance.new("Frame")
+statusDot.Size = UDim2.fromOffset(6, 6)
+statusDot.Position = UDim2.new(0, 14, 1, -18)
+statusDot.BackgroundColor3 = Color3.fromRGB(70, 70, 80)
+statusDot.BorderSizePixel = 0; statusDot.ZIndex = 3; statusDot.Parent = main
+local sdc = Instance.new("UICorner"); sdc.CornerRadius = UDim.new(1, 0); sdc.Parent = statusDot
+
+local statusLabel = Instance.new("TextLabel")
+statusLabel.Size = UDim2.new(0.62, 0, 0, 14)
+statusLabel.Position = UDim2.new(0, 26, 1, -22)
+statusLabel.BackgroundTransparency = 1
+statusLabel.Text = "Selected: None"
+statusLabel.TextColor3 = Color3.new(1, 1, 1)
+statusLabel.TextStrokeTransparency = 1
+statusLabel.Font = Enum.Font.GothamBold
+statusLabel.TextSize = 11
+statusLabel.TextXAlignment = Enum.TextXAlignment.Left
+statusLabel.ZIndex = 4; statusLabel.Parent = main
+
+
+local pulseRect = Instance.new("Frame")
+pulseRect.Name = "PulseWatermark"
+pulseRect.Size = UDim2.fromOffset(64, 10)
+pulseRect.Position = UDim2.new(1, -14, 1, -20)
+pulseRect.AnchorPoint = Vector2.new(1, 0)
+pulseRect.BackgroundColor3 = theme.accent
+pulseRect.BorderSizePixel = 0
+pulseRect.ZIndex = 4
+pulseRect.Parent = main
+
+local prc = Instance.new("UICorner")
+prc.CornerRadius = UDim.new(1, 0)
+prc.Parent = pulseRect
+
+local FEATURE_LABELS = { dot = "Dot Size", name = "Username", distance = "Distance", highlight = "Highlights" }
+
+local function getSelectedList()
+    local list = {}
+    if state.dot       then table.insert(list, FEATURE_LABELS.dot)       end
+    if state.name      then table.insert(list, FEATURE_LABELS.name)      end
+    if state.distance  then table.insert(list, FEATURE_LABELS.distance)  end
+    if state.highlight then table.insert(list, FEATURE_LABELS.highlight) end
+    return list
+end
+
+local function refreshToggleVisual(card, stroke, label, indicator, enabled)
+    if currentThemeName == "BW" then
+        if enabled then
+            card.BackgroundColor3 = Color3.fromRGB(200, 200, 200)
+            stroke.Color = Color3.fromRGB(255, 255, 255)
+            stroke.Transparency = 0
+            label.TextColor3 = Color3.fromRGB(0, 0, 0)
+            indicator.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+        else
+            card.BackgroundColor3 = Color3.fromRGB(34, 34, 34)
+            stroke.Color = Color3.fromRGB(150, 150, 150)
+            stroke.Transparency = 0.2
+            label.TextColor3 = Color3.fromRGB(225, 225, 225)
+            indicator.BackgroundColor3 = Color3.fromRGB(110, 110, 110)
+        end
+    else
+        label.TextColor3 = Color3.new(1, 1, 1)
+        if enabled then
+            card.BackgroundColor3 = theme.bgMid:Lerp(theme.accent, 0.28)
+            stroke.Color = theme.accent
+            stroke.Transparency = 0
+            indicator.BackgroundColor3 = theme.accent
+        else
+            card.BackgroundColor3 = theme.bgMid
+            stroke.Color = theme.accentDk
+            stroke.Transparency = 0.2
+            indicator.BackgroundColor3 = Color3.fromRGB(70, 70, 80)
+        end
+    end
+end
+
+local function refreshAllToggles()
+    refreshToggleVisual(dotCard,  dotS,  dotL,  dotI,  state.dot)
+    refreshToggleVisual(nameCard, nameS, nameL, nameI, state.name)
+    refreshToggleVisual(distCard, distS, distL, distI, state.distance)
+    refreshToggleVisual(hlCard,   hlS,   hlL,   hlI,   state.highlight)
+end
+
+local function refreshStatus()
+    local list = getSelectedList()
+    local suffix = (#list == 0) and "None" or table.concat(list, " + ")
+    statusLabel.Text = "Selected: " .. suffix
+    if currentThemeName == "BW" then
+        statusLabel.TextColor3 = Color3.fromRGB(205, 205, 205)
+        statusDot.BackgroundColor3 = (#list > 0) and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(110, 110, 110)
+    else
+        statusLabel.TextColor3 = Color3.new(1, 1, 1)
+        statusDot.BackgroundColor3 = (#list > 0) and theme.accent or Color3.fromRGB(70, 70, 80)
+    end
+end
+
+local function refreshMasterVisual()
+    if currentThemeName == "BW" then
+        if masterOn then
+            masterBtn.Text = "ENABLED"
+            masterBtn.BackgroundColor3 = Color3.fromRGB(235, 235, 235)
+            masterBtn.TextColor3 = Color3.fromRGB(0, 0, 0)
+            mbs.Color = Color3.fromRGB(255, 255, 255)
+            mbs.Transparency = 0
+        else
+            masterBtn.Text = "DISABLED"
+            masterBtn.BackgroundColor3 = Color3.fromRGB(34, 34, 34)
+            masterBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+            mbs.Color = Color3.fromRGB(150, 150, 150)
+            mbs.Transparency = 0.2
+        end
+    else
+        masterBtn.TextColor3 = Color3.new(1, 1, 1)
+        if masterOn then
+            masterBtn.Text = "ENABLED"
+            masterBtn.BackgroundColor3 = theme.bgMid:Lerp(theme.accent, 0.3)
+            mbs.Color = theme.accent
+            mbs.Transparency = 0
+        else
+            masterBtn.Text = "DISABLED"
+            masterBtn.BackgroundColor3 = theme.bgMid
+            mbs.Color = theme.accentDk
+            mbs.Transparency = 0.2
+        end
+    end
+end
+
+
+local cooldownEnd = 0
+local fastBlinkEnd = 0
+
+local function canChangeTheme()
+    return tick() >= cooldownEnd
+end
+
+local function triggerThemeCooldown()
+    cooldownEnd = tick() + 3
+    fastBlinkEnd = cooldownEnd
+end
+
+local function resetThemeFromBase()
+    theme.accent   = baseTheme.accent
+    theme.accentLt = baseTheme.accentLt
+    theme.accentDk = baseTheme.accentDk
+    theme.bgDark   = baseTheme.bgDark
+    theme.bgMid    = baseTheme.bgMid
+end
+
+local function applyTheme(name)
+    if not THEMES[name] then return end
+    currentThemeName = name
+    baseTheme = THEMES[name]
+    resetThemeFromBase()
+
+    randomColorMode = (name == "RGB")
+    if randomColorMode then
+        for _, plr in ipairs(Players:GetPlayers()) do
+            if plr ~= player then
+                playerColors[plr] = pickRandomPaletteColor()
+            end
+        end
+    else
+        playerColors = {}
+    end
+
+    main.BackgroundColor3 = theme.bgDark
+    ms.Color = theme.accent
+    glow.BackgroundColor3 = theme.accent
+    pulseRect.BackgroundColor3 = theme.accent
+
+    mg.Color = ColorSequence.new({
+        ColorSequenceKeypoint.new(0, theme.bgMid),
+        ColorSequenceKeypoint.new(1, theme.bgDark),
+    })
+
+    refreshMasterVisual()
+    refreshAllToggles()
+    refreshStatus()
+
+    if dotSizeBox then
+        dotSizeBox.BackgroundColor3 = theme.bgDark
+        for _, ch in ipairs(dotSizeBox:GetChildren()) do
+            if ch:IsA("UIStroke") then ch.Color = theme.accentDk end
+        end
+    end
+
+    for nameKey, ref in pairs(swatchRefs) do
+        ref.btn.BackgroundColor3 = THEMES[nameKey].accent
+        ref.stroke.Transparency = (nameKey == currentThemeName) and 0 or 1
+    end
+
+    bwStroke.Transparency = (name == "BW") and 0 or 0.4
+    rgbStroke.Transparency = (name == "RGB") and 0 or 0.4
+
+    refreshTrackedColors()
+    pcall(espLoop)
+end
+
+dotCard.Activated:Connect(function()
+    state.dot = not state.dot
+    refreshAllToggles(); refreshStatus(); refreshLoopState()
+end)
+nameCard.Activated:Connect(function()
+    state.name = not state.name
+    refreshAllToggles(); refreshStatus(); refreshLoopState()
+end)
+distCard.Activated:Connect(function()
+    state.distance = not state.distance
+    refreshAllToggles(); refreshStatus(); refreshLoopState()
+end)
+hlCard.Activated:Connect(function()
+    state.highlight = not state.highlight
+    refreshAllToggles(); refreshStatus(); refreshLoopState()
+end)
+
+masterBtn.Activated:Connect(function()
+    masterOn = not masterOn
+    refreshMasterVisual()
+    refreshStatus()
+    refreshLoopState()
+end)
+
+if dotSizeBox then
+    dotSizeBox.FocusLost:Connect(function()
+        local num = tonumber(dotSizeBox.Text)
+        if num then
+            num = math.clamp(math.floor(num), 1, 10)
+            state.size = num
+            dotSizeBox.Text = tostring(num)
+            updateDotSize()
+        else
+            dotSizeBox.Text = tostring(state.size)
+        end
+    end)
+end
+
+for nameKey, ref in pairs(swatchRefs) do
+    ref.btn.Activated:Connect(function()
+        if not canChangeTheme() then return end
+        triggerThemeCooldown()
+        applyTheme(nameKey)
+    end)
+end
+
+rgbBtn.Activated:Connect(function()
+    if not canChangeTheme() then return end
+    triggerThemeCooldown()
+    applyTheme("RGB")
+end)
+
+bwBtn.Activated:Connect(function()
+    if not canChangeTheme() then return end
+    triggerThemeCooldown()
+    applyTheme("BW")
+end)
+
+applyTheme(currentThemeName)
+
+local CONTAINER_W = MAIN_W - 16
+local BASE_PX_PER_SEC = 130
+local marqueeX = CONTAINER_W
+local currentSpeed = 1
+local targetSpeed = 1
+local speedTimer = 0
+local nextSpeedChange = 0.4 + math.random() * 0.8
+
+RunService.RenderStepped:Connect(function(dt)
+    local now = tick()
+    local fastMode = now < fastBlinkEnd
+
+
+    speedTimer = speedTimer + dt
+    if speedTimer >= nextSpeedChange then
+        speedTimer = 0
+        nextSpeedChange = 0.35 + math.random() * 1.15
+        targetSpeed = 0.2 + math.random() * 2.3
+    end
+    currentSpeed = currentSpeed + (targetSpeed - currentSpeed) * math.min(1, dt * 4.5)
+
+    local marqueeSpeedMult = fastMode and 4.5 or 1
+    marqueeX = marqueeX - BASE_PX_PER_SEC * currentSpeed * marqueeSpeedMult * dt
+    if marqueeX < -titleTextWidth then
+        marqueeX = CONTAINER_W
+    end
+    titleLabel.Position = UDim2.fromOffset(marqueeX, 0)
+
+
+    if fastMode then
+        local blinkPhase = (math.sin(now * 30) + 1) * 0.5
+        pulseRect.BackgroundTransparency = 0.02 + 0.98 * blinkPhase
+    else
+        local pulse = (math.sin(now * 3.2) + 1) * 0.5
+        pulseRect.BackgroundTransparency = 0.05 + 0.95 * pulse
+    end
+
+
+    if currentThemeName == "RGB" then
+        local speed = fastMode and 1.8 or 0.25
+        local hue = (now * speed) % 1
+        local dynAccent = Color3.fromHSV(hue, 0.72, 1)
+        local dynAccentLt = Color3.fromHSV(hue, 0.45, 1)
+        local dynAccentDk = Color3.fromHSV(hue, 0.8, 0.45)
+        local dynBgMid = Color3.fromHSV(hue, 0.45, 0.12)
+        local dynBgDark = Color3.fromHSV(hue, 0.45, 0.06)
+
+        theme.accent = dynAccent
+        theme.accentLt = dynAccentLt
+        theme.accentDk = dynAccentDk
+        theme.bgMid = dynBgMid
+        theme.bgDark = dynBgDark
+
+        main.BackgroundColor3 = dynBgDark
+        ms.Color = dynAccent
+        glow.BackgroundColor3 = dynAccent
+        pulseRect.BackgroundColor3 = dynAccent
+        mg.Color = ColorSequence.new({
+            ColorSequenceKeypoint.new(0, dynBgMid),
+            ColorSequenceKeypoint.new(1, dynBgDark),
+        })
+
+        if dotSizeBox then
+            dotSizeBox.BackgroundColor3 = dynBgDark
+            for _, ch in ipairs(dotSizeBox:GetChildren()) do
+                if ch:IsA("UIStroke") then ch.Color = dynAccentDk end
+            end
+        end
+
+        refreshMasterVisual()
+        refreshAllToggles()
+        refreshStatus()
+        refreshTrackedColors()
+
+
+        local btnSpeed = fastMode and 8 or 1
+        rgbGrad.Offset = Vector2.new(math.sin(now * 5 * btnSpeed) * 0.35, math.cos(now * 4 * btnSpeed) * 0.2)
+        rgbGrad.Rotation = math.sin(now * 3.5 * btnSpeed) * 35
+        rgbStroke.Transparency = 0.05 + 0.4 * ((math.sin(now * 10 * btnSpeed) + 1) * 0.5)
+        rgbStroke.Color = Color3.fromHSV((now * 1.2 * btnSpeed) % 1, 0.6, 1)
+
+    elseif currentThemeName == "BW" then
+        local btnSpeed = fastMode and 8 or 1
+
+
+        bwGrad.Offset = Vector2.new(math.sin(now * 6 * btnSpeed) * 0.4, 0)
+        bwGrad.Rotation = 45 + math.sin(now * 5 * btnSpeed) * 45
+        bwStroke.Transparency = 0.05 + 0.45 * ((math.sin(now * 10 * btnSpeed) + 1) * 0.5)
+        bwStroke.Color = Color3.fromRGB(255, 255, 255)
+
+        if fastMode then
+            -- Rapidly cycle white / grey / black shades across theme, buttons, and texts
+            local phase = math.floor((now * 14) % 3)
+            if phase == 0 then
+
+                theme.accent = Color3.fromRGB(255, 255, 255)
+                theme.accentLt = Color3.fromRGB(230, 230, 230)
+                theme.accentDk = Color3.fromRGB(190, 190, 190)
+                theme.bgDark = Color3.fromRGB(8, 8, 8)
+                theme.bgMid = Color3.fromRGB(28, 28, 28)
+                main.BackgroundColor3 = theme.bgDark
+                ms.Color = theme.accent
+                glow.BackgroundColor3 = theme.accent
+                pulseRect.BackgroundColor3 = theme.accent
+                mg.Color = ColorSequence.new(theme.bgMid, theme.bgDark)
+                titleLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+                statusLabel.TextColor3 = Color3.fromRGB(230, 230, 230)
+                masterBtn.BackgroundColor3 = masterOn and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(34, 34, 34)
+                masterBtn.TextColor3 = masterOn and Color3.fromRGB(0, 0, 0) or Color3.fromRGB(255, 255, 255)
+                mbs.Color = Color3.fromRGB(255, 255, 255)
+            elseif phase == 1 then
+
+                theme.accent = Color3.fromRGB(175, 175, 175)
+                theme.accentLt = Color3.fromRGB(215, 215, 215)
+                theme.accentDk = Color3.fromRGB(120, 120, 120)
+                theme.bgDark = Color3.fromRGB(22, 22, 22)
+                theme.bgMid = Color3.fromRGB(52, 52, 52)
+                main.BackgroundColor3 = theme.bgDark
+                ms.Color = theme.accent
+                glow.BackgroundColor3 = theme.accent
+                pulseRect.BackgroundColor3 = theme.accent
+                mg.Color = ColorSequence.new(theme.bgMid, theme.bgDark)
+                titleLabel.TextColor3 = Color3.fromRGB(190, 190, 190)
+                statusLabel.TextColor3 = Color3.fromRGB(170, 170, 170)
+                masterBtn.BackgroundColor3 = masterOn and Color3.fromRGB(190, 190, 190) or Color3.fromRGB(52, 52, 52)
+                masterBtn.TextColor3 = masterOn and Color3.fromRGB(0, 0, 0) or Color3.fromRGB(220, 220, 220)
+                mbs.Color = Color3.fromRGB(175, 175, 175)
+            else
+
+                theme.accent = Color3.fromRGB(90, 90, 90)
+                theme.accentLt = Color3.fromRGB(140, 140, 140)
+                theme.accentDk = Color3.fromRGB(60, 60, 60)
+                theme.bgDark = Color3.fromRGB(2, 2, 2)
+                theme.bgMid = Color3.fromRGB(14, 14, 14)
+                main.BackgroundColor3 = theme.bgDark
+                ms.Color = theme.accentLt
+                glow.BackgroundColor3 = theme.accent
+                pulseRect.BackgroundColor3 = theme.accentLt
+                mg.Color = ColorSequence.new(theme.bgMid, theme.bgDark)
+                titleLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+                statusLabel.TextColor3 = Color3.fromRGB(160, 160, 160)
+                masterBtn.BackgroundColor3 = masterOn and Color3.fromRGB(10, 10, 10) or Color3.fromRGB(20, 20, 20)
+                masterBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+                mbs.Color = Color3.fromRGB(200, 200, 200)
+            end
+
+
+            local cardPhase = math.floor((now * 14 + 1) % 3)
+            refreshAllToggles()
+            for _, data in ipairs({
+                {dotCard, dotS, dotL, dotI, state.dot},
+                {nameCard, nameS, nameL, nameI, state.name},
+                {distCard, distS, distL, distI, state.distance},
+                {hlCard, hlS, hlL, hlI, state.highlight},
+            }) do
+                local card, stroke, lbl, ind, enabled = table.unpack(data)
+                if enabled then
+                    if cardPhase == 0 then
+                        card.BackgroundColor3 = Color3.fromRGB(235, 235, 235)
+                        stroke.Color = Color3.fromRGB(255, 255, 255)
+                        lbl.TextColor3 = Color3.fromRGB(0, 0, 0)
+                        ind.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+                    elseif cardPhase == 1 then
+                        card.BackgroundColor3 = Color3.fromRGB(140, 140, 140)
+                        stroke.Color = Color3.fromRGB(210, 210, 210)
+                        lbl.TextColor3 = Color3.fromRGB(0, 0, 0)
+                        ind.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+                    else
+                        card.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
+                        stroke.Color = Color3.fromRGB(120, 120, 120)
+                        lbl.TextColor3 = Color3.fromRGB(255, 255, 255)
+                        ind.BackgroundColor3 = Color3.fromRGB(200, 200, 200)
+                    end
+                else
+                    if cardPhase == 0 then
+                        card.BackgroundColor3 = Color3.fromRGB(34, 34, 34)
+                        lbl.TextColor3 = Color3.fromRGB(220, 220, 220)
+                        ind.BackgroundColor3 = Color3.fromRGB(120, 120, 120)
+                    else
+                        card.BackgroundColor3 = Color3.fromRGB(72, 72, 72)
+                        lbl.TextColor3 = Color3.fromRGB(245, 245, 245)
+                        ind.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+                    end
+                end
+            end
+        else
+
+            resetThemeFromBase()
+            main.BackgroundColor3 = theme.bgDark
+            ms.Color = theme.accent
+            glow.BackgroundColor3 = theme.accent
+            pulseRect.BackgroundColor3 = theme.accent
+            mg.Color = ColorSequence.new(theme.bgMid, theme.bgDark)
+            titleLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+            if dotSizeBox then
+                dotSizeBox.BackgroundColor3 = Color3.fromRGB(6, 6, 6)
+                for _, ch in ipairs(dotSizeBox:GetChildren()) do
+                    if ch:IsA("UIStroke") then ch.Color = Color3.fromRGB(150, 150, 150) end
+                end
+            end
+            refreshMasterVisual()
+            refreshAllToggles()
+            refreshStatus()
+        end
+
+    else
+
+        if fastMode then
+            -- Rapidly cycle through different shades of the selected colour
+            local baseH, baseS = baseTheme.accent:ToHSV()
+            local shadePulse = (math.sin(now * 26) + 1) * 0.5
+
+            local dynAccent   = Color3.fromHSV(baseH, math.clamp(baseS * (0.70 + 0.30 * shadePulse), 0, 1), 0.65 + 0.35 * shadePulse)
+            local dynAccentLt = Color3.fromHSV(baseH, math.clamp(baseS * 0.50, 0, 1), 1)
+            local dynAccentDk = Color3.fromHSV(baseH, math.clamp(baseS * 0.90, 0, 1), 0.35 + 0.15 * shadePulse)
+            local dynBgMid    = Color3.fromHSV(baseH, 0.45, 0.10 + 0.08 * shadePulse)
+            local dynBgDark   = Color3.fromHSV(baseH, 0.45, 0.04 + 0.04 * shadePulse)
+
+            theme.accent = dynAccent
+            theme.accentLt = dynAccentLt
+            theme.accentDk = dynAccentDk
+            theme.bgMid = dynBgMid
+            theme.bgDark = dynBgDark
+
+            main.BackgroundColor3 = dynBgDark
+            ms.Color = dynAccent
+            glow.BackgroundColor3 = dynAccent
+            pulseRect.BackgroundColor3 = dynAccent
+            mg.Color = ColorSequence.new(dynBgMid, dynBgDark)
+
+            if dotSizeBox then
+                dotSizeBox.BackgroundColor3 = dynBgDark
+                for _, ch in ipairs(dotSizeBox:GetChildren()) do
+                    if ch:IsA("UIStroke") then ch.Color = dynAccentDk end
+                end
+            end
+
+            refreshMasterVisual()
+            refreshAllToggles()
+            refreshStatus()
+            refreshTrackedColors()
+
+            local activeRef = swatchRefs[currentThemeName]
+            if activeRef then
+                activeRef.btn.BackgroundColor3 = dynAccent
+            end
+        else
+
+            resetThemeFromBase()
+            main.BackgroundColor3 = theme.bgDark
+            ms.Color = theme.accent
+            glow.BackgroundColor3 = theme.accent
+            pulseRect.BackgroundColor3 = theme.accent
+            mg.Color = ColorSequence.new(theme.bgMid, theme.bgDark)
+
+            if dotSizeBox then
+                dotSizeBox.BackgroundColor3 = theme.bgDark
+                for _, ch in ipairs(dotSizeBox:GetChildren()) do
+                    if ch:IsA("UIStroke") then ch.Color = theme.accentDk end
+                end
+            end
+
+            refreshMasterVisual()
+            refreshAllToggles()
+            refreshStatus()
+            refreshTrackedColors()
+
+            local activeRef = swatchRefs[currentThemeName]
+            if activeRef then
+                activeRef.btn.BackgroundColor3 = baseTheme.accent
+            end
+        end
+    end
+end)
+
+local dragging = false
+local dragStart, startPos
+
+titleBar.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1
+    or input.UserInputType == Enum.UserInputType.Touch then
+        dragging = true
+        dragStart = input.Position
+        startPos = main.Position
+        input.Changed:Connect(function()
+            if input.UserInputState == Enum.UserInputState.End then
+                dragging = false
+            end
+        end)
+    end
+end)
+
+UserInputService.InputChanged:Connect(function(input)
+    if not dragging then return end
+    if input.UserInputType == Enum.UserInputType.MouseMovement
+    or input.UserInputType == Enum.UserInputType.Touch then
+        local d = input.Position - dragStart
+        main.Position = UDim2.new(
+            startPos.X.Scale, startPos.X.Offset + d.X,
+            startPos.Y.Scale, startPos.Y.Offset + d.Y
+        )
+    end
+end)
